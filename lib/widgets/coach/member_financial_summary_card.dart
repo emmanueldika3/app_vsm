@@ -23,12 +23,24 @@ class _MemberFinancialSummaryCardState
   String _seasonName = 'Saison en cours';
   String _memberName = '';
 
+  // Montants fixes provenant de la table Season
+  double _adhesionFee = 0.0;
+  double _renewalFee = 0.0;
+  double _annualFee = 0.0;
+
   @override
   void initState() {
     super.initState();
-    // Initialisation du service sans ID externe
     _treasuryService = TreasuryService(token: widget.token);
     _fetchMyFinancialSummary();
+  }
+
+  // Conversion sécurisée en double pour éviter les erreurs de type et le bug dartx
+  double _safeDouble(dynamic val) {
+    if (val == null) return 0.0;
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val) ?? 0.0;
+    return 0.0;
   }
 
   Future<void> _fetchMyFinancialSummary() async {
@@ -38,11 +50,14 @@ class _MemberFinancialSummaryCardState
     });
 
     try {
-      // Appel de l'endpoint pour récupérer le résumé financier personnel
       final response = await _treasuryService.getMyFinancialSummary();
 
       setState(() {
-        _seasonName = response['season'] ?? 'Saison en cours';
+        _seasonName = response['season']?.toString() ?? 'Saison en cours';
+        _adhesionFee = _safeDouble(response['adhesion_fee']);
+        _renewalFee = _safeDouble(response['renewal_fee']);
+        _annualFee = _safeDouble(response['annual_fee']);
+
         _financialData = response['data'];
         _memberName = _financialData?['member_name'] ?? '';
         _isLoading = false;
@@ -101,23 +116,65 @@ class _MemberFinancialSummaryCardState
       );
     }
 
-    // Extraction sécurisée des données de l'API
     final globalStatus = _financialData?['global_status'] ?? 'Incomplet';
     final isUpToDate = globalStatus == 'En Règle';
 
+    // 1. Données Adhésion (Objectif fixe venant de la table Season)
     final adhesion = _financialData?['adhesion'] ?? {};
-    final annualFee = _financialData?['annual_fee'] ?? {};
+    final adhesionExpectedVal = _adhesionFee > 0 ? _adhesionFee : _safeDouble(adhesion['expected']);
+    final adhesionPaidVal = _safeDouble(adhesion['paid']);
+    final adhesionRemainingVal = (adhesionExpectedVal - adhesionPaidVal).clamp(0.0, double.infinity);
 
-    final adhesionExpected = '${adhesion['expected'] ?? 0} FCFA';
-    final adhesionPaid = adhesion['paid'] ?? 0;
-    final adhesionPaidFormatted = '$adhesionPaid FCFA';
-    final adhesionStatus = adhesion['status'] ?? 'Impayé';
+    final adhesionExpected = '${adhesionExpectedVal.round()} FCFA';
+    final adhesionPaidFormatted = '${adhesionPaidVal.round()} FCFA';
+    final adhesionRemaining = '${adhesionRemainingVal.round()} FCFA';
+    
+    String adhesionStatus = 'Impayé';
+    if (adhesionRemainingVal <= 0 && adhesionExpectedVal > 0) {
+      adhesionStatus = 'Payé';
+    } else if (adhesionPaidVal > 0) {
+      adhesionStatus = 'Partiel';
+    }
 
-    final annualExpected = '${annualFee['expected'] ?? 0} FCFA';
-    final annualPaidAmount = annualFee['paid'] ?? 0;
-    final annualPaidFormatted = '$annualPaidAmount FCFA';
-    final annualRemaining = '${annualFee['remaining'] ?? 0} FCFA';
-    final annualStatus = annualFee['status'] ?? 'Partiel / Dû';
+    // 2. Données Cotisation Annuelle (Objectif fixe venant de la table Season)
+    final annualFeeData = _financialData?['annual_fee'] ?? {};
+    final annualExpectedVal = _annualFee > 0 ? _annualFee : _safeDouble(annualFeeData['expected']);
+    final annualPaidVal = _safeDouble(annualFeeData['paid']);
+    final annualRemainingVal = (annualExpectedVal - annualPaidVal).clamp(0.0, double.infinity);
+
+    final annualExpected = '${annualExpectedVal.round()} FCFA';
+    final annualPaidFormatted = '${annualPaidVal.round()} FCFA';
+    final annualRemaining = '${annualRemainingVal.round()} FCFA';
+    
+    String annualStatus = 'Impayé';
+    if (annualRemainingVal <= 0 && annualExpectedVal > 0) {
+      annualStatus = 'Soldé';
+    } else if (annualPaidVal > 0) {
+      annualStatus = 'Partiel';
+    }
+
+    // 3. Données Participations & Événements
+    final eventsParticipation = _financialData?['events_participation'] ?? {};
+    final eventTotalPaidVal = _safeDouble(eventsParticipation['total_paid']);
+    final eventTotalPaid = '${eventTotalPaidVal.round()} FCFA';
+    final List<dynamic> eventRecapList = eventsParticipation['recap'] ?? [];
+
+    final StringBuffer eventsDetailsBuffer = StringBuffer();
+    eventsDetailsBuffer.writeln("Cumul total versé : $eventTotalPaid\n");
+
+    if (eventRecapList.isEmpty) {
+      eventsDetailsBuffer.write(
+        "Aucune participation aux événements ou caisses spéciales enregistrée pour cette saison.",
+      );
+    } else {
+      eventsDetailsBuffer.writeln("Détail des versements :");
+      for (final item in eventRecapList) {
+        final title = item['title'] ?? 'Événement';
+        final amount = _safeDouble(item['amount_paid']).round().toString();
+        final date = item['date'] != null ? ' (${item['date']})' : '';
+        eventsDetailsBuffer.writeln("• $title$date : $amount FCFA");
+      }
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -136,9 +193,10 @@ class _MemberFinancialSummaryCardState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // En-titre de la carte avec la saison dynamique et le nom du membre
+          // En-tête avec la saison et les montants globaux
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: Column(
@@ -165,9 +223,19 @@ class _MemberFinancialSummaryCardState
                       _seasonName,
                       style: const TextStyle(fontSize: 11, color: Colors.grey),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                      "Adhésion : ${_adhesionFee.round()} FCFA | Réinscription : ${_renewalFee.round()} FCFA | Annuelle : ${_annualFee.round()} FCFA",
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black54,
+                      ),
+                    ),
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
@@ -188,38 +256,38 @@ class _MemberFinancialSummaryCardState
           ),
           const SizedBox(height: 16),
 
-          // 1. Droit d'Adhésion (Dynamique)
-          _buildSectionHeader("1. Droit d'Adhésion (Exercice Actif)"),
+          // 1. Droit d'Adhésion / Réinscription
+          _buildSectionHeader("1. Droit d'Adhésion / Réinscription"),
           const SizedBox(height: 8),
           _buildClickableStatusRow(
             context,
-            title: "Montant Adhésion",
+            title: "Frais d'Adhésion",
             amount: adhesionExpected,
             status: adhesionStatus,
-            statusColor: adhesionPaid >= (adhesion['expected'] ?? 0)
+            statusColor: adhesionRemainingVal <= 0
                 ? Colors.green
-                : Colors.red,
+                : (adhesionPaidVal > 0 ? Colors.orange.shade800 : Colors.red),
             detailsTitle: "Détails de l'Adhésion",
             detailsContent:
-                "Montant attendu : $adhesionExpected\nMontant versé : $adhesionPaidFormatted\nStatut : $adhesionStatus",
+                "Montant fixe de la saison : $adhesionExpected\nMontant versé : $adhesionPaidFormatted\nReste à payer : $adhesionRemaining\nStatut : $adhesionStatus",
           ),
 
           const SizedBox(height: 16),
           const Divider(height: 1),
           const SizedBox(height: 16),
 
-          // 2. Cotisation Annuelle (Dynamique)
+          // 2. Cotisation Annuelle & Tranches
           _buildSectionHeader("2. Cotisation Annuelle"),
           const SizedBox(height: 8),
           _buildClickableStatusRow(
             context,
-            title: "Attendu Annuel",
+            title: "Objectif Annuel",
             amount: annualExpected,
             status: "$annualPaidFormatted Versés",
             statusColor: greenPrimary,
             detailsTitle: "Détails de la Cotisation Annuelle",
             detailsContent:
-                "Objectif annuel : $annualExpected\nTotal déjà versé : $annualPaidFormatted",
+                "Objectif fixe de la saison : $annualExpected\nCumul des tranches versées : $annualPaidFormatted",
           ),
           const SizedBox(height: 6),
           _buildClickableStatusRow(
@@ -227,30 +295,32 @@ class _MemberFinancialSummaryCardState
             title: "Reste à Payer",
             amount: annualRemaining,
             status: annualStatus,
-            statusColor: (annualFee['remaining'] ?? 0) == 0
+            statusColor: annualRemainingVal == 0
                 ? Colors.green
                 : Colors.orange.shade800,
             detailsTitle: "État du Solde Annuel",
             detailsContent:
-                "Reste dû pour clôturer l'exercice : $annualRemaining\nÉtat : $annualStatus",
+                "Reste dû pour solder l'exercice : $annualRemaining\nÉtat : $annualStatus",
           ),
 
           const SizedBox(height: 16),
           const Divider(height: 1),
           const SizedBox(height: 16),
 
-          // 3. Section Événements / Autre (Gardée interactive)
+          // 3. Section Événements / Participations
           _buildSectionHeader("3. Participations & Événements"),
           const SizedBox(height: 8),
           _buildClickableStatusRow(
             context,
-            title: "Cotisations Spéciales",
-            amount: "À jour",
-            status: "Validé",
-            statusColor: Colors.blue.shade700,
-            detailsTitle: "Détails des Événements",
-            detailsContent:
-                "Consultez le détail de vos participations aux matchs et caisses spéciales de la saison.",
+            title: "Caisses Spéciales & Matchs",
+            amount: eventTotalPaid,
+            status:
+                "${eventRecapList.length} ${eventRecapList.length > 1 ? 'versés' : 'versé'}",
+            statusColor: eventTotalPaidVal > 0
+                ? Colors.blue.shade700
+                : Colors.grey.shade600,
+            detailsTitle: "Récapitulatif des Participations",
+            detailsContent: eventsDetailsBuffer.toString().trim(),
           ),
         ],
       ),
@@ -292,16 +362,22 @@ class _MemberFinancialSummaryCardState
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(fontSize: 12, color: Colors.grey),
-                ),
-                const SizedBox(width: 4),
-                const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
-              ],
+            Flexible(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, size: 16, color: Colors.grey),
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             Row(
               children: [
                 Text(
@@ -370,12 +446,19 @@ class _MemberFinancialSummaryCardState
               ),
               const Divider(),
               const SizedBox(height: 10),
-              Text(
-                content,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.5,
-                  color: Colors.black87,
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.4,
+                ),
+                child: SingleChildScrollView(
+                  child: Text(
+                    content,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: Colors.black87,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 24),

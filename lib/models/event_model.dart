@@ -54,12 +54,16 @@ class EventModel {
       parsedDate = DateTime.now();
     }
 
+    // 👈 Normalisation du type en minuscules pour éviter les incohérences (ex: 'Match' -> 'match')
+    final rawType = json['type']?.toString().toLowerCase().trim() ?? 'training';
+    final normalizedType = (rawType.contains('match')) ? 'match' : 'training';
+
     return EventModel(
       id: json['id'] is int
           ? json['id']
           : int.tryParse(json['id']?.toString() ?? '') ?? 0,
       title: json['title']?.toString() ?? 'Événement',
-      type: json['type']?.toString() ?? 'training',
+      type: normalizedType,
       eventDateTime: parsedDate,
       venue:
           json['venue']?.toString() ??

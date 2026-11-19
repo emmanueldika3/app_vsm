@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
@@ -21,27 +22,22 @@ class TreasuryService {
 
   TreasuryService({required this.token});
 
-  // 1. Obtenir le statut des cotisations du membre connecté
-  Future<Map<String, dynamic>> getMyStatus() async {
+  Future getMyStatus() async {
     final response = await http.get(
       Uri.parse('$baseUrl/contributions/my-status'),
       headers: _headers(),
     );
-
     return _handleResponse(response);
   }
 
-  // Récupérer le résumé financier du membre connecté (via le token)
-  Future<Map<String, dynamic>> getMyFinancialSummary() async {
+  Future getMyFinancialSummary() async {
     final response = await http.get(
       Uri.parse('$baseUrl/contributions/my-financial-summary'),
-      headers: _headers(), // Inclut le header Authorization: Bearer <token>
+      headers: _headers(),
     );
-
     return _handleResponse(response);
   }
 
-  // 3. Liste globale des cotisations (Trésorier/Admin) mappée avec ContributionModel
   Future<List<ContributionModel>> getContributions({
     String? month,
     int? userId,
@@ -56,19 +52,15 @@ class TreasuryService {
     final response = await http.get(uri, headers: _headers());
 
     final decoded = _handleResponse(response);
-
-    // Extraction de la liste depuis la structure de la réponse Laravel
     final List records = decoded['data']['records'] ?? [];
     return records.map((json) => ContributionModel.fromJson(json)).toList();
   }
 
-  // 4. Enregistrer un paiement de cotisation
   Future<ContributionModel> storeContribution({
     required int userId,
     required double amount,
-    required String
-    paymentType, // 'monthly_fee', 'annual_fee', 'adhesion', etc.
-    required String paymentMethod, // 'cash', 'orange_money', 'mtn_momo'
+    required String paymentType,
+    required String paymentMethod,
     String? notes,
   }) async {
     final response = await http.post(
@@ -87,12 +79,9 @@ class TreasuryService {
     return ContributionModel.fromJson(decoded['data']);
   }
 
-  // 5. État des impayés et des membres
-  Future<Map<String, dynamic>> getMembersStatus(int userId) async {
+  Future getMembersStatus(int userId) async {
     final response = await http.get(
-      Uri.parse(
-        '$baseUrl/contributions/member-financial-summary/$userId',
-      ), // ⚠️ Pas de :1 ou de caractères bizarres ici
+      Uri.parse('$baseUrl/contributions/member-financial-summary/$userId'),
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -109,17 +98,22 @@ class TreasuryService {
     }
   }
 
-  // 6. Indicateurs financiers et taux de recouvrement
-  Future<Map<String, dynamic>> getMetrics({String period = 'month'}) async {
+  Future getMetrics({String period = 'month'}) async {
     final response = await http.get(
       Uri.parse('$baseUrl/contributions/metrics?period=$period'),
       headers: _headers(),
     );
-
     return _handleResponse(response);
   }
 
-  // Helpers internes
+  Future getAllMembersAnnualStatus() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/contributions/all-members-annual'),
+      headers: _headers(),
+    );
+    return _handleResponse(response);
+  }
+
   Map<String, String> _headers() => {
     'Authorization': 'Bearer $token',
     'Content-Type': 'application/json',

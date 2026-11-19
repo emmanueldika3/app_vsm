@@ -10,6 +10,7 @@ import 'package:vsm_app/widgets/coach/finances_com_tab_widget.dart';
 import 'package:vsm_app/widgets/coach/squad_tab_widget.dart';
 import 'package:vsm_app/widgets/player/PlayerTacticalFieldWidget.dart';
 import 'package:vsm_app/models/event_model.dart';
+import 'package:vsm_app/widgets/communication_tab_widget.dart';
 import 'package:vsm_app/models/prensentPlayers.dart';
 
 class PlayerDashboardScreen extends StatefulWidget {
@@ -392,16 +393,8 @@ class _PlayerDashboardScreenState extends State<PlayerDashboardScreen>
                       // Sous-onglet 1 : Contenu complet initial des finances/com
                       FinancesComTabWidget(),
                       // Sous-onglet 2 : Section Communication dédiée (ou widget dédié)
-                      Center(
-                        child: Text(
-                          'Espace Communication & Annonces',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: greenPrimary,
-                          ),
-                        ),
-                      ),
+                      // 5. Communication
+                const CommunicationTabWidget(),
                     ],
                   ),
                 ),

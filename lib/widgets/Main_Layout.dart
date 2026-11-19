@@ -17,7 +17,7 @@ import 'package:vsm_app/screens/homeScreen.dart';
 
 import 'package:vsm_app/screens/CotisationsScreen.dart';
 import 'package:vsm_app/screens/annuaireScreen.dart';
-import 'package:vsm_app/screens/matchScreen.dart';
+import 'package:vsm_app/screens/MatchScreen.dart'; // 👈 Import de ton écran MatchesScreen
 import 'package:vsm_app/screens/galerieScreen.dart';
 
 class MainLayout extends StatefulWidget {
@@ -107,10 +107,12 @@ class _MainLayoutState extends State<MainLayout> {
         ? (user['role']?.toString() ?? 'joueur')
         : (user?.role?.toString() ?? 'joueur');
 
+    // Récupération sécurisée du token depuis l'AuthProvider
+    final String token = authProvider.token ?? '';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F7),
       appBar: VsmAppBar(
-        // userRole: userRole,
         hasUnreadNotifications: false,
         onRefresh: () {},
         onNotificationPressed: () {},
@@ -140,8 +142,10 @@ class _MainLayoutState extends State<MainLayout> {
                   index: _currentIndex,
                   children: [
                     _getHomeWidgetByRole(userRole),
-                    const CotisationsScreen(),
-                    const MatchsScreen(),
+                    CotisationsScreen(),
+                    MatchesScreen(
+                      token: token,
+                    ), // 👈 Token injecté proprement ici
                     const AnnuaireScreen(),
                     const GalerieScreen(),
                   ],

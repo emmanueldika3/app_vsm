@@ -6,6 +6,8 @@ import 'package:vsm_app/widgets/coach/tactics_tab_widget.dart';
 import 'package:vsm_app/widgets/coach/squad_tab_widget.dart';
 import 'package:vsm_app/widgets/coach/finances_com_tab_widget.dart';
 import 'package:vsm_app/models/event_model.dart';
+import 'package:vsm_app/widgets/communication_tab_widget.dart';
+
 
 class CoachDashboardScreen extends StatefulWidget {
   final EventModel event;
@@ -155,6 +157,7 @@ class _CoachDashboardScreenState extends State<CoachDashboardScreen>
                         FinancesComTabWidget(),
 
                         // Sous-onglet 2 : Communication
+                        const CommunicationTabWidget(),
                       ],
                     ),
                   ),

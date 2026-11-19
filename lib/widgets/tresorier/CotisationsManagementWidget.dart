@@ -91,7 +91,7 @@ class _CotisationsManagementWidgetState
                 'userId': item['user_id'] ?? 1,
                 'memberName': item['user_name'] ?? 'Membre VSM',
                 'amount': (item['amount'] as num).toDouble(),
-                'type': item['type'] ?? 'standard',
+                'type': item['type'] ?? 'other',
                 'status': item['status'] ?? 'paid',
                 'date': item['paid_at'] != null
                     ? item['paid_at'].toString().substring(0, 10)
@@ -142,7 +142,8 @@ class _CotisationsManagementWidgetState
     final TextEditingController amountController = TextEditingController(
       text: "5000",
     );
-    String selectedType = "standard";
+    final TextEditingController titleController = TextEditingController();
+    String selectedType = "annual"; // Aligné avec le type par défaut
 
     showModalBottomSheet(
       context: context,
@@ -201,6 +202,7 @@ class _CotisationsManagementWidgetState
                 ),
                 const SizedBox(height: 12),
 
+                // Types normalisés : adhesion, renewal, annual, match, sanction, other
                 DropdownButtonFormField<String>(
                   value: selectedType,
                   decoration: const InputDecoration(
@@ -209,20 +211,28 @@ class _CotisationsManagementWidgetState
                   ),
                   items: const [
                     DropdownMenuItem(
-                      value: "standard",
-                      child: Text("Cotisation Standard / Mensuelle"),
+                      value: "annual",
+                      child: Text("Cotisation Annuelle / Mensualité"),
+                    ),
+                    DropdownMenuItem(
+                      value: "adhesion",
+                      child: Text("Droit d'Adhésion"),
+                    ),
+                    DropdownMenuItem(
+                      value: "renewal",
+                      child: Text("Réinscription"),
                     ),
                     DropdownMenuItem(
                       value: "match",
-                      child: Text("Cotisation Spéciale Match"),
+                      child: Text("Caisse Match / Événement"),
                     ),
                     DropdownMenuItem(
-                      value: "fine",
+                      value: "sanction",
                       child: Text("Sanction / Amende"),
                     ),
                     DropdownMenuItem(
-                      value: "donation",
-                      child: Text("Don / Contribution Libre"),
+                      value: "other",
+                      child: Text("Autre / Don"),
                     ),
                   ],
                   onChanged: (value) {
@@ -239,6 +249,16 @@ class _CotisationsManagementWidgetState
                     border: OutlineInputBorder(),
                   ),
                 ),
+                const SizedBox(height: 12),
+
+                TextField(
+                  controller: titleController,
+                  decoration: const InputDecoration(
+                    labelText: "Motif / Libellé (Optionnel)",
+                    hintText: "Ex: Tranche 1, Match vs Lions...",
+                    border: OutlineInputBorder(),
+                  ),
+                ),
                 const SizedBox(height: 20),
 
                 SizedBox(
@@ -251,7 +271,7 @@ class _CotisationsManagementWidgetState
                     onPressed: () async {
                       final double amount =
                           double.tryParse(amountController.text) ?? 0;
-                      if (amount >= 500 && selectedUserId != null) {
+                      if (amount >= 100 && selectedUserId != null) {
                         final prefs = await SharedPreferences.getInstance();
                         final String? token = prefs.getString('auth_token');
 
@@ -322,7 +342,7 @@ class _CotisationsManagementWidgetState
     final TextEditingController amountController = TextEditingController(
       text: item['amount'].toString(),
     );
-    String selectedType = item['type'] ?? 'standard';
+    String selectedType = item['type'] ?? 'annual';
 
     showModalBottomSheet(
       context: context,
@@ -369,10 +389,12 @@ class _CotisationsManagementWidgetState
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: "standard", child: Text("Standard")),
-                  DropdownMenuItem(value: "match", child: Text("Match")),
-                  DropdownMenuItem(value: "fine", child: Text("Amende")),
-                  DropdownMenuItem(value: "donation", child: Text("Don")),
+                  DropdownMenuItem(value: "annual", child: Text("Cotisation Annuelle / Mensualité")),
+                  DropdownMenuItem(value: "adhesion", child: Text("Droit d'Adhésion")),
+                  DropdownMenuItem(value: "renewal", child: Text("Réinscription")),
+                  DropdownMenuItem(value: "match", child: Text("Caisse Match / Événement")),
+                  DropdownMenuItem(value: "sanction", child: Text("Sanction / Amende")),
+                  DropdownMenuItem(value: "other", child: Text("Autre / Don")),
                 ],
                 onChanged: (val) {
                   if (val != null) selectedType = val;
@@ -400,7 +422,7 @@ class _CotisationsManagementWidgetState
                   onPressed: () async {
                     final double amount =
                         double.tryParse(amountController.text) ?? 0;
-                    if (amount >= 500) {
+                    if (amount >= 100) {
                       final prefs = await SharedPreferences.getInstance();
                       final String? token = prefs.getString('auth_token');
 
@@ -528,7 +550,6 @@ class _CotisationsManagementWidgetState
     );
   }
 
-  // --- MÉTHODE QUI APPELLE L'API ET AFFICHE LES DÉTAILS DE LA LISTE ---
   Future<void> _showCollectedContributionsDetailsModal() async {
     showDialog(
       context: context,
@@ -562,7 +583,7 @@ class _CotisationsManagementWidgetState
                 'id': item['id'],
                 'memberName': item['user_name'] ?? 'Membre VSM',
                 'amount': (item['amount'] as num?)?.toDouble() ?? 0.0,
-                'type': item['type'] ?? 'standard',
+                'type': item['type'] ?? 'other',
                 'status': item['status'] ?? 'paid',
                 'date': item['paid_at'] != null
                     ? item['paid_at'].toString().substring(0, 10)
@@ -578,7 +599,7 @@ class _CotisationsManagementWidgetState
       debugPrint("Erreur lors de l'appel API des détails : $e");
     }
 
-    if (mounted) Navigator.pop(context); // Fermer le loader
+    if (mounted) Navigator.pop(context);
 
     if (mounted) {
       showDialog(
@@ -775,12 +796,16 @@ class _CotisationsManagementWidgetState
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showAddContributionModal,
-        backgroundColor: goldAccent,
-        foregroundColor: greenPrimary,
-        elevation: 2,
-        child: const Icon(Icons.add, size: 24),
+      // Ajout du Tooltip au survol pour le Floating Action Button
+      floatingActionButton: Tooltip(
+        message: "Ajouter une cotisation",
+        child: FloatingActionButton(
+          onPressed: _showAddContributionModal,
+          backgroundColor: goldAccent,
+          foregroundColor: greenPrimary,
+          elevation: 2,
+          child: const Icon(Icons.add, size: 24),
+        ),
       ),
     );
   }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:vsm_app/models/event_model.dart';
 import 'package:vsm_app/provider/coach/event_provider.dart';
 import 'package:vsm_app/provider/auth_provider.dart';
+import 'package:vsm_app/screens/matchScreen.dart';
 
 class EventCardWidget extends StatefulWidget {
   final EventModel event;
@@ -281,7 +282,6 @@ class _EventCardWidgetState extends State<EventCardWidget> {
 
   @override
   Widget build(BuildContext context) {
-    // Récupération directe du rôle via AuthProvider pour conditionner l'affichage du menu admin
     final authProvider = Provider.of<AuthProvider>(context);
     final bool canManageEvents = authProvider.isCoach;
 
@@ -328,7 +328,6 @@ class _EventCardWidgetState extends State<EventCardWidget> {
                 ],
               ),
             ),
-            // Affichage du menu optionnel conditionné par le rôle (Coach / Président / Admin)
             if (canManageEvents)
               IconButton(
                 icon: const Icon(
@@ -342,6 +341,7 @@ class _EventCardWidgetState extends State<EventCardWidget> {
         ),
         const SizedBox(height: 8),
         InkWell(
+          // 🚀 ICI : Utilisation de widget.onTap si fourni, sinon comportement par défaut
           onTap: widget.onTap,
           borderRadius: BorderRadius.circular(16),
           child: Container(
