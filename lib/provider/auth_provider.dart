@@ -1,9 +1,8 @@
-// lib/provider/auth_provider.dart
-
 import 'dart:convert';
-import 'dart:io' show File, Platform;
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 
@@ -33,20 +32,31 @@ class AuthProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _token != null && _user != null;
 
+  // Rôles & permissions VSM
+  bool get isPresident => _user?.role == UserRole.president;
   bool get isAdmin =>
       _user?.role == UserRole.admin || _user?.role == UserRole.president;
+  bool get isSecretary =>
+      _user?.role == UserRole.secretary ||
+      _user?.role == UserRole.admin ||
+      _user?.role == UserRole.president;
   bool get isCoach =>
       _user?.role == UserRole.coach ||
-      _user?.role == UserRole.president ||
-      _user?.role == UserRole.admin;
+      _user?.role == UserRole.secretary ||
+      _user?.role == UserRole.admin ||
+      _user?.role == UserRole.president;
   bool get isTreasurer =>
       _user?.role == UserRole.treasurer ||
-      _user?.role == UserRole.president ||
-      _user?.role == UserRole.admin;
+      _user?.role == UserRole.admin ||
+      _user?.role == UserRole.president;
 
   bool get canManageUsers => isAdmin;
   bool get canManageMatches => isCoach;
   bool get canManageFinances => isTreasurer;
+
+  // Tous les membres authentifiés peuvent publier dans la galerie
+  bool get canManageGallery => _user != null;
+  bool get canDeleteGallery => isSecretary;
 
   AuthProvider() {
     _initAuth();
@@ -56,15 +66,27 @@ class AuthProvider extends ChangeNotifier {
     await tryAutoLogin();
   }
 
-  Map<String, String> _getHeaders({bool withAuth = true}) {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
-    };
-    if (withAuth && _token != null) {
+  Map<String, String> _getHeaders({
+    bool withAuth = true,
+    bool includeJsonContentType = true,
+  }) {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (includeJsonContentType) {
+      headers['Content-Type'] = 'application/json';
+    }
+    if (withAuth && _token != null && _token!.isNotEmpty) {
       headers['Authorization'] = 'Bearer $_token';
     }
     return headers;
+  }
+
+  Map<String, String> authenticatedHeaders({
+    bool includeJsonContentType = true,
+  }) {
+    return _getHeaders(
+      withAuth: true,
+      includeJsonContentType: includeJsonContentType,
+    );
   }
 
   Future<bool> login({required String phone, required String password}) async {
@@ -78,18 +100,21 @@ class AuthProvider extends ChangeNotifier {
         body: jsonEncode({'phone': phone, 'password': password}),
       );
 
-      final responseData = jsonDecode(response.body);
+      final responseData = jsonDecode(response.body) as Map<String, dynamic>;
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        _token = responseData['token'] ?? responseData['access_token'];
+        final rawToken = responseData['token'] ?? responseData['access_token'];
+        _token = rawToken?.toString();
 
         final userJson = responseData['user'] ?? responseData['data'];
-        if (userJson != null) {
+        if (userJson is Map<String, dynamic>) {
           _user = UserModel.fromJson(userJson);
         }
 
         final prefs = await SharedPreferences.getInstance();
-        if (_token != null) await prefs.setString(_tokenKey, _token!);
+        if (_token != null && _token!.isNotEmpty) {
+          await prefs.setString(_tokenKey, _token!);
+        }
         if (_user != null) {
           await prefs.setString(_userKey, jsonEncode(_user!.toJson()));
         }
@@ -98,11 +123,12 @@ class AuthProvider extends ChangeNotifier {
         notifyListeners();
         return true;
       } else {
-        _errorMessage = responseData['message'] ?? 'Identifiants incorrects.';
+        _errorMessage =
+            responseData['message']?.toString() ?? 'Identifiants incorrects.';
         _setLoading(false);
         return false;
       }
-    } catch (error) {
+    } catch (_) {
       _errorMessage = 'Erreur de connexion réseau. Vérifiez le serveur.';
       _setLoading(false);
       return false;
@@ -110,7 +136,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> fetchProfile() async {
-    if (_token == null) return;
+    if (_token == null || _token!.isEmpty) return;
 
     try {
       final response = await http.get(
@@ -120,24 +146,27 @@ class AuthProvider extends ChangeNotifier {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        final userJson = data['data'] ?? data['user'] ?? data;
-        _user = UserModel.fromJson(userJson);
+        final userJson = data is Map<String, dynamic>
+            ? (data['data'] ?? data['user'] ?? data)
+            : null;
 
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(_userKey, jsonEncode(_user!.toJson()));
-
-        notifyListeners();
+        if (userJson is Map<String, dynamic>) {
+          _user = UserModel.fromJson(userJson);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(_userKey, jsonEncode(_user!.toJson()));
+          notifyListeners();
+        }
       }
     } catch (e) {
       debugPrint('Erreur lors du chargement du profil: $e');
     }
   }
 
-  Future<bool> updateProfilePhoto(File imageFile) async {
-    if (_token == null) return false;
+  Future<bool> updateProfilePhoto(XFile imageFile) async {
+    if (_token == null || _token!.isEmpty) return false;
 
     try {
-      var request = http.MultipartRequest(
+      final request = http.MultipartRequest(
         'POST',
         Uri.parse('$baseUrl/user/photo'),
       );
@@ -147,17 +176,22 @@ class AuthProvider extends ChangeNotifier {
         'Accept': 'application/json',
       });
 
+      final bytes = await imageFile.readAsBytes();
+      final filename = imageFile.name.isNotEmpty
+          ? imageFile.name
+          : 'avatar.jpg';
       request.files.add(
-        await http.MultipartFile.fromPath('photo', imageFile.path),
+        http.MultipartFile.fromBytes('photo', bytes, filename: filename),
       );
 
-      var streamedResponse = await request.send();
-      var response = await http.Response.fromStream(streamedResponse);
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200) {
         final responseData = jsonDecode(response.body);
 
-        if (responseData['user'] != null) {
+        if (responseData is Map<String, dynamic> &&
+            responseData['user'] is Map<String, dynamic>) {
           _user = UserModel.fromJson(responseData['user']);
           final prefs = await SharedPreferences.getInstance();
           await prefs.setString(_userKey, jsonEncode(_user!.toJson()));
@@ -167,7 +201,7 @@ class AuthProvider extends ChangeNotifier {
         return true;
       }
     } catch (e) {
-      debugPrint('Erreur lors de l\'envoi de la photo : $e');
+      debugPrint("Erreur lors de l'envoi de la photo : $e");
     }
     return false;
   }
@@ -182,21 +216,28 @@ class AuthProvider extends ChangeNotifier {
     try {
       _token = prefs.getString(_tokenKey);
       final userString = prefs.getString(_userKey);
-      if (userString != null) {
+      if (userString != null && userString.isNotEmpty) {
         final userMap = jsonDecode(userString);
-        _user = UserModel.fromJson(userMap);
+        if (userMap is Map<String, dynamic>) {
+          _user = UserModel.fromJson(userMap);
+        }
+      }
+
+      if (_token == null || _token!.isEmpty || _user == null) {
+        await logout();
+        return false;
       }
 
       notifyListeners();
       return true;
-    } catch (e) {
+    } catch (_) {
       await logout();
       return false;
     }
   }
 
   Future<void> logout() async {
-    if (_token != null) {
+    if (_token != null && _token!.isNotEmpty) {
       try {
         await http.post(Uri.parse('$baseUrl/logout'), headers: _getHeaders());
       } catch (_) {}

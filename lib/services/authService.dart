@@ -4,10 +4,9 @@ import '../models/user_model.dart';
 import '../provider/auth_provider.dart';
 import 'package:vsm_app/screens/PlayerDashboardScreen.dart';
 import 'package:vsm_app/models/event_model.dart';
-// Importez vos autres dashboards selon les rôles
 import 'package:vsm_app/screens/AdminDashboardScreen.dart';
 import 'package:vsm_app/provider/coach/event_provider.dart';
-import 'package:vsm_app/screens/TreasureDashboardScreen.dart'; // Nom corrigé avec "Treasurer"
+import 'package:vsm_app/screens/TreasureDashboardScreen.dart';
 import 'package:vsm_app/screens/CoachDashboardScreen.dart';
 
 class LoginController {
@@ -100,15 +99,13 @@ class LoginController {
 
     switch (role) {
       case UserRole.admin:
+      case UserRole.president:
+      case UserRole.secretary:
         destinationScreen = AdminDashboardScreen(event: currentEvent);
         break;
 
       case UserRole.treasurer:
         destinationScreen = TreasurerDashboardScreen(event: currentEvent);
-        break;
-
-      case UserRole.president:
-        destinationScreen = AdminDashboardScreen(event: currentEvent);
         break;
 
       case UserRole.coach:

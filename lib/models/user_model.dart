@@ -1,6 +1,8 @@
 // lib/models/user_model.dart
 
-enum UserRole { admin, player, treasurer, president, coach }
+import 'package:flutter/foundation.dart';
+
+enum UserRole { admin, player, treasurer, president, coach, secretary }
 
 // 🟢 EXTENSION SUR L'ENUM : Libellés UI
 extension UserRoleExtension on UserRole {
@@ -11,6 +13,8 @@ extension UserRoleExtension on UserRole {
         return 'ADMINISTRATEUR';
       case UserRole.president:
         return 'PRÉSIDENT';
+      case UserRole.secretary:
+        return 'SECRÉTAIRE';
       case UserRole.coach:
         return 'ENTRAÎNEUR';
       case UserRole.treasurer:
@@ -30,6 +34,8 @@ extension UserRoleExtension on UserRole {
         return 'Trésorier';
       case UserRole.president:
         return 'Président';
+      case UserRole.secretary:
+        return 'Secrétaire Général';
       case UserRole.coach:
         return 'Coach / Entraîneur';
       case UserRole.player:
@@ -108,27 +114,38 @@ class UserModel {
 
   // 🟢 DESERIALISATION : Parsing du JSON Laravel
   factory UserModel.fromJson(Map<String, dynamic> json) {
+    final parsedStatus = (json['status'] ?? 'pending').toString();
+    final parsedIsActive =
+        json['is_active'] == true ||
+        json['is_active'] == 1 ||
+        parsedStatus.toLowerCase() == 'active';
+
     return UserModel(
-      id: json['id'] is int ? json['id'] : int.parse(json['id'].toString()),
+      id: json['id'] is int
+          ? json['id']
+          : int.tryParse(json['id']?.toString() ?? '') ?? 0,
       fullName: json['name'] ?? json['full_name'] ?? json['fullName'] ?? '',
-      email: json['email'],
-      phone: json['phone'] ?? json['telephone'] ?? '',
-      photoUrl: json['photo_url'] ?? json['avatar'] ?? json['photo'],
-      position: json['position'],
+      email: json['email']?.toString(),
+      phone: (json['phone'] ?? json['telephone'] ?? '').toString(),
+      photoUrl: (json['photo_url'] ?? json['avatar'] ?? json['photo'])
+          ?.toString(),
+      position: json['position']?.toString(),
       jerseyNumber: json['jersey_number'] != null
           ? int.tryParse(json['jersey_number'].toString())
           : (json['number'] != null
                 ? int.tryParse(json['number'].toString())
                 : null),
       role: _roleFromString(json['role']?.toString() ?? 'player'),
-      status: json['status'] ?? 'pending',
-      isActive: json['is_active'] == true || json['is_active'] == 1,
+      status: parsedStatus,
+      isActive: parsedIsActive,
       attendanceStatus:
-          json['attendance']?['status'] ??
-          json['attendance_status'] ??
-          'absent',
+          (json['attendance']?['status'] ??
+                  json['attendance_status'] ??
+                  'absent')
+              .toString(),
       isStarter:
-          json['is_starter'] ?? json['attendance']?['is_starter'] ?? false,
+          json['is_starter'] == true ||
+          json['attendance']?['is_starter'] == true,
     );
   }
 
@@ -159,11 +176,18 @@ class UserModel {
         return UserRole.admin;
       case 'treasurer':
       case 'tresorier':
+      case 'trésorier':
         return UserRole.treasurer;
       case 'president':
+      case 'président':
         return UserRole.president;
+      case 'secretary':
+      case 'secretaire':
+      case 'secrétaire':
+        return UserRole.secretary;
       case 'coach':
       case 'entraineur':
+      case 'entraîneur':
       case 'encadreur':
         return UserRole.coach;
       case 'player':
@@ -171,5 +195,44 @@ class UserModel {
       default:
         return UserRole.player;
     }
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is UserModel &&
+        other.id == id &&
+        other.fullName == fullName &&
+        other.email == email &&
+        other.phone == phone &&
+        other.photoUrl == photoUrl &&
+        other.position == position &&
+        other.jerseyNumber == jerseyNumber &&
+        other.role == role &&
+        other.status == status &&
+        other.isActive == isActive &&
+        other.attendanceStatus == attendanceStatus &&
+        other.isStarter == isStarter;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    fullName,
+    email,
+    phone,
+    photoUrl,
+    position,
+    jerseyNumber,
+    role,
+    status,
+    isActive,
+    attendanceStatus,
+    isStarter,
+  );
+
+  @override
+  String toString() {
+    return 'UserModel(id: $id, fullName: $fullName, role: ${role.name}, status: $status)';
   }
 }
